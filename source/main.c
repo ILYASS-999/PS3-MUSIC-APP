@@ -565,7 +565,7 @@ int main(int argc, char **argv)
 		return 1;
 	app.ttf_ready = TTF_Init() == 0;
 	app.window = SDL_CreateWindow("Naghm", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-		SCREEN_W, SCREEN_H, SDL_WINDOW_FULLSCREEN);
+		SCREEN_W, SCREEN_H, 0);
 	if (!app.window) {
 		if (app.ttf_ready)
 			TTF_Quit();
@@ -582,6 +582,7 @@ int main(int argc, char **argv)
 		SDL_Quit();
 		return 1;
 	}
+	SDL_RenderSetLogicalSize(app.renderer, SCREEN_W, SCREEN_H);
 	if (app.ttf_ready) {
 		app.font = TTF_OpenFont(FONT_PATH, 18);
 		app.large_font = TTF_OpenFont(FONT_PATH, 30);
