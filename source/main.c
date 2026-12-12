@@ -42,6 +42,8 @@ typedef struct {
 	int playing;
 	int paused;
 	int network_ready;
+	int audio_ready;
+	int ttf_ready;
 	char query[96];
 	char status[192];
 	int query_changed;
@@ -89,7 +91,7 @@ static void fill_rect(SDL_Renderer *renderer, int x, int y, int w, int h, SDL_Co
 
 static void draw_text(App *app, const char *text, int x, int y, SDL_Color color, TTF_Font *font)
 {
-	if (!text || !*text)
+	if (!text || !*text || !font)
 		return;
 
 	TextEntry *entry = NULL;
@@ -559,16 +561,14 @@ int main(int argc, char **argv)
 	snprintf(app.query, sizeof(app.query), "ambient");
 	snprintf(app.status, sizeof(app.status), "Connecting to the open music catalog...");
 
-	if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER) != 0)
+	if (SDL_Init(SDL_INIT_VIDEO) != 0)
 		return 1;
-	if (TTF_Init() != 0) {
-		SDL_Quit();
-		return 1;
-	}
+	app.ttf_ready = TTF_Init() == 0;
 	app.window = SDL_CreateWindow("Naghm", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
 		SCREEN_W, SCREEN_H, SDL_WINDOW_FULLSCREEN);
 	if (!app.window) {
-		TTF_Quit();
+		if (app.ttf_ready)
+			TTF_Quit();
 		SDL_Quit();
 		return 1;
 	}
@@ -577,22 +577,28 @@ int main(int argc, char **argv)
 		app.renderer = SDL_CreateRenderer(app.window, -1, SDL_RENDERER_SOFTWARE);
 	if (!app.renderer) {
 		SDL_DestroyWindow(app.window);
-		TTF_Quit();
+		if (app.ttf_ready)
+			TTF_Quit();
 		SDL_Quit();
 		return 1;
 	}
-	app.font = TTF_OpenFont(FONT_PATH, 18);
-	app.large_font = TTF_OpenFont(FONT_PATH, 30);
-	if (!app.font || !app.large_font) {
-		snprintf(app.status, sizeof(app.status), "Could not load the bundled interface font.");
-		draw_app(&app);
-		SDL_Delay(2500);
-		goto cleanup;
+	if (app.ttf_ready) {
+		app.font = TTF_OpenFont(FONT_PATH, 18);
+		app.large_font = TTF_OpenFont(FONT_PATH, 30);
 	}
+	if (!app.ttf_ready || !app.font || !app.large_font)
+		snprintf(app.status, sizeof(app.status), "Could not load the bundled interface font.");
 	SDL_SetRenderDrawBlendMode(app.renderer, SDL_BLENDMODE_BLEND);
-	Mix_Init(MIX_INIT_MP3);
-	if (Mix_OpenAudio(44100, AUDIO_S16SYS, 2, 2048) != 0)
-		snprintf(app.status, sizeof(app.status), "Audio output could not be initialized.");
+	draw_app(&app);
+
+	if (SDL_InitSubSystem(SDL_INIT_AUDIO) == 0) {
+		Mix_Init(MIX_INIT_MP3);
+		app.audio_ready = Mix_OpenAudio(44100, AUDIO_S16SYS, 2, 2048) == 0;
+	}
+	if (!app.audio_ready)
+		snprintf(app.status, sizeof(app.status), "Audio is unavailable; browsing is still enabled.");
+	if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) != 0)
+		snprintf(app.status, sizeof(app.status), "Controller input is unavailable; use keyboard or mouse.");
 
 	app.network_ready = netInitialize() == 0;
 	if (app.network_ready) {
@@ -740,14 +746,15 @@ int main(int argc, char **argv)
 		Mix_HaltMusic();
 		Mix_FreeMusic(app.music);
 	}
-	Mix_CloseAudio();
-	Mix_Quit();
+	if (app.audio_ready) {
+		Mix_CloseAudio();
+		Mix_Quit();
+	}
 	if (app.network_ready) {
 		curl_global_cleanup();
 		netDeinitialize();
 	}
 
-cleanup:
 	for (size_t i = 0; i < sizeof(text_cache) / sizeof(text_cache[0]); ++i)
 		if (text_cache[i].texture)
 			SDL_DestroyTexture(text_cache[i].texture);
@@ -757,7 +764,8 @@ cleanup:
 		TTF_CloseFont(app.large_font);
 	SDL_DestroyRenderer(app.renderer);
 	SDL_DestroyWindow(app.window);
-	TTF_Quit();
+	if (app.ttf_ready)
+		TTF_Quit();
 	SDL_Quit();
 	return 0;
 }
