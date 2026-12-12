@@ -5,6 +5,7 @@
 #include <curl/curl.h>
 #include <json-c/json.h>
 #include <net/net.h>
+#include <sys/process.h>
 
 #include <ctype.h>
 #include <stdio.h>
@@ -21,6 +22,8 @@
 #define CACHE_DIR "/dev_hdd0/tmp/naghm"
 #define FONT_PATH "/dev_hdd0/game/NAGH00001/USRDIR/LiberationSans-Regular.ttf"
 #define CA_CERT_PATH "/dev_hdd0/game/NAGH00001/USRDIR/cacert.pem"
+
+SYS_PROCESS_PARAM(1001, 0x100000);
 
 typedef struct {
 	char identifier[128];
